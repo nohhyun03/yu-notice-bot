@@ -80,6 +80,11 @@ CATEGORIES = {
         "url": "https://gendereq.yu.ac.kr/main/intro/yu-news.do?mode=list&&articleLimit=10&article.offset=0",
         "host": "https://gendereq.yu.ac.kr"
     },
+    "scholarship": {
+        "name": "장학 공지사항",
+        "url": "https://www.yu.ac.kr/scholar/notice/notice.do?mode=list&&articleLimit=10&article.offset=0",
+        "host": "https://www.yu.ac.kr"
+    },
     "computer_dept": {
         "name": "컴퓨터학부 공지사항",
         "url": "https://www.yu.ac.kr/computer/notice/notice.do?mode=list&&articleLimit=10&article.offset=0",
@@ -94,6 +99,11 @@ CATEGORIES = {
         "name": "SW중심대학사업단 공지사항",
         "url": "https://www.yu.ac.kr/swedu/notice/notice.do?mode=list&&articleLimit=10&article.offset=0",
         "host": "https://www.yu.ac.kr"
+    },
+    "ai_bootcamp": {
+        "name": "AI부트캠프사업단 공지사항",
+        "url": "https://aibootcamp.yu.ac.kr/aibootcamp/board/notice.do?mode=list&&articleLimit=10&article.offset=0",
+        "host": "https://aibootcamp.yu.ac.kr"
     },
     "electronics": {
         "name": "전자공학과 공지사항",
