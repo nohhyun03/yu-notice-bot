@@ -42,8 +42,22 @@ class ApiTest(unittest.IsolatedAsyncioTestCase):
         resp = await self.client.put("/api/subscriptions", json={"subscriptions": ["general"]}, headers=headers(1))
         self.assertEqual(resp.status, 200)
         resp = await self.client.get("/api/subscriptions", headers=headers(1))
-        self.assertEqual(await resp.json(), {"subscriptions": ["general"]})
+        self.assertEqual(await resp.json(), {"subscriptions": ["general"], "mode": "instant"})
         self.assertEqual(db.list_subscribers()[0]["name"], "Kim")
+
+    async def test_mode_saved_and_kept_when_omitted(self):
+        resp = await self.client.get("/api/subscriptions", headers=headers(1))
+        self.assertEqual((await resp.json())["mode"], "instant")
+        body = {"subscriptions": ["general"], "mode": "daily"}
+        self.assertEqual((await self.client.put("/api/subscriptions", json=body, headers=headers(1))).status, 200)
+        await self.client.put("/api/subscriptions", json={"subscriptions": ["sw_edu"]}, headers=headers(1))
+        resp = await self.client.get("/api/subscriptions", headers=headers(1))
+        self.assertEqual(await resp.json(), {"subscriptions": ["sw_edu"], "mode": "daily"})
+
+    async def test_put_unknown_mode(self):
+        body = {"subscriptions": ["general"], "mode": "weekly"}
+        self.assertEqual((await self.client.put("/api/subscriptions", json=body, headers=headers(1))).status, 400)
+        self.assertEqual(db.list_subscribers(), [])
 
     async def test_put_unknown_category(self):
         resp = await self.client.put("/api/subscriptions", json={"subscriptions": ["nope"]}, headers=headers(1))

@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timezone
 
-from bot_schedule import KST, next_run_time
+from bot_schedule import KST, next_digest_time, next_run_time
 
 
 def kst(y, m, d, h, mi, s=0):
@@ -33,6 +33,19 @@ class NextRunTimeTest(unittest.TestCase):
     def test_utc_input_is_converted(self):
         utc = datetime(2026, 11, 23, 1, 3, tzinfo=timezone.utc)  # 10:03 KST
         self.assertEqual(next_run_time(utc), kst(2026, 11, 23, 10, 10))
+
+
+class NextDigestTimeTest(unittest.TestCase):
+    # 2026-11-23 is a Monday.
+
+    def test_same_day_before_six(self):
+        self.assertEqual(next_digest_time(kst(2026, 11, 23, 10, 0)), kst(2026, 11, 23, 18, 0))
+
+    def test_at_six_moves_to_next_day(self):
+        self.assertEqual(next_digest_time(kst(2026, 11, 23, 18, 0)), kst(2026, 11, 24, 18, 0))
+
+    def test_friday_evening_skips_weekend(self):
+        self.assertEqual(next_digest_time(kst(2026, 11, 27, 19, 0)), kst(2026, 11, 30, 18, 0))
 
 
 if __name__ == "__main__":

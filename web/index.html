@@ -2,464 +2,268 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>영대소식 알림 및 스크랩</title>
-    <!-- 구글 폰트: Outfit 적용 -->
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
-    <!-- 텔레그램 공식 WebApp SDK 임포트 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>영남대 공지봇</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    
     <style>
+        /* Colors come from the user's Telegram theme (the SDK sets --tg-theme-*), so light and dark both fit. */
         :root {
-            --bg-color: #121214;
-            --card-color: #1e1e24;
-            --text-primary: #ffffff;
-            --text-secondary: #8e8e93;
-            --accent-color: #007aff;
-            --neon-blue: #00f0ff;
-            --neon-pink: #ff2d55;
+            --page: var(--tg-theme-secondary-bg-color, #f2f2f7);
+            --section: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #ffffff));
+            --text: var(--tg-theme-text-color, #000000);
+            --hint: var(--tg-theme-hint-color, #8e8e93);
+            --header: var(--tg-theme-section-header-text-color, var(--tg-theme-hint-color, #6d6d72));
+            --accent: var(--tg-theme-button-color, #007aff);
+            --link: var(--tg-theme-accent-text-color, var(--tg-theme-link-color, #007aff));
+            --sep: var(--tg-theme-section-separator-color, rgba(128, 128, 128, 0.25));
+            --danger: var(--tg-theme-destructive-text-color, #ff3b30);
+            --muted-fill: rgba(120, 120, 128, 0.16);
         }
 
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            font-family: 'Outfit', -apple-system, sans-serif;
-            -webkit-tap-highlight-color: transparent;
-        }
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 
         body {
-            background-color: var(--bg-color);
-            color: var(--text-primary);
-            padding: 20px 20px 100px 20px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            min-height: 100vh;
-            overflow-x: hidden;
-        }
-
-        /* 탭 메뉴 스타일 */
-        .tab-container {
-            width: 100%;
-            max-width: 480px;
-            display: flex;
-            background-color: var(--card-color);
-            border-radius: 12px;
-            padding: 4px;
-            margin-bottom: 24px;
-            border: 1px solid rgba(255, 255, 255, 0.05);
-        }
-
-        .tab-btn {
-            flex: 1;
-            padding: 12px;
-            border: none;
-            background: none;
-            color: var(--text-secondary);
+            font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif;
+            background: var(--page);
+            color: var(--text);
             font-size: 15px;
-            font-weight: 600;
-            cursor: pointer;
-            border-radius: 8px;
-            transition: all 0.3s ease;
-            text-align: center;
-        }
-
-        .tab-btn.active {
-            background-color: rgba(255, 255, 255, 0.05);
-            color: var(--neon-blue);
-            box-shadow: 0px 4px 10px rgba(0, 240, 255, 0.1);
-        }
-
-        /* 콘텐츠 영역 */
-        .tab-content {
-            width: 100%;
-            max-width: 480px;
-            display: none;
-            animation: fadeIn 0.4s ease;
-        }
-
-        .tab-content.active {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        .header {
-            width: 100%;
-            text-align: center;
-            margin-bottom: 20px;
-        }
-
-        .header h1 {
-            font-size: 24px;
-            font-weight: 700;
-            background: linear-gradient(135deg, #00f0ff, #007aff);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            margin-bottom: 6px;
-        }
-
-        .header p {
-            font-size: 14px;
-            color: var(--text-secondary);
-        }
-
-        /* 카드 UI */
-        .card {
-            background-color: var(--card-color);
-            border: 1px solid rgba(255, 255, 255, 0.05);
-            border-radius: 16px;
-            padding: 16px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            transition: all 0.3s ease;
-        }
-
-        .card:active {
-            transform: scale(0.98);
-        }
-
-        .card-info {
-            flex: 1;
-            padding-right: 12px;
-        }
-
-        .card-info h3 {
-            font-size: 15px;
-            font-weight: 600;
-            margin-bottom: 4px;
             line-height: 1.4;
+            padding: 12px 16px 32px;
         }
 
-        .card-info p {
-            font-size: 12px;
-            color: var(--text-secondary);
-        }
+        main { max-width: 520px; margin: 0 auto; }
 
-        /* iOS 스타일 토글 스위치 */
-        .switch {
-            position: relative;
-            display: inline-block;
-            width: 51px;
-            height: 31px;
-            flex-shrink: 0;
+        .seg { display: flex; background: var(--muted-fill); border-radius: 9px; padding: 2px; margin-bottom: 8px; }
+        .seg button {
+            flex: 1; border: none; background: none; color: var(--hint); font: inherit; font-size: 14px;
+            padding: 7px 0; border-radius: 7px; cursor: pointer;
         }
+        .seg button[aria-selected="true"] { background: var(--section); color: var(--text); font-weight: 600; }
 
-        .switch input {
-            opacity: 0;
-            width: 0;
-            height: 0;
-        }
+        .label { font-size: 13px; color: var(--header); margin: 20px 4px 6px; }
+        .note { font-size: 13px; color: var(--hint); margin: 8px 4px 0; text-align: center; }
 
-        .slider {
-            position: absolute;
-            cursor: pointer;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background-color: #3a3a3c;
-            transition: .3s;
-            border-radius: 34px;
+        .group { background: var(--section); border-radius: 12px; overflow: hidden; }
+        .row {
+            display: flex; align-items: center; justify-content: space-between; gap: 12px;
+            padding: 11px 14px; min-height: 46px; border-top: 0.5px solid var(--sep);
+            width: 100%; background: none; border-left: none; border-right: none; border-bottom: none;
+            color: inherit; font: inherit; text-align: left; cursor: pointer;
         }
+        .row:first-child { border-top: none; }
+        .row-text { flex: 1; min-width: 0; }
+        .sub { font-size: 13px; color: var(--hint); margin-top: 2px; }
 
-        .slider:before {
-            position: absolute;
-            content: "";
-            height: 27px;
-            width: 27px;
-            left: 2px;
-            bottom: 2px;
-            background-color: white;
-            transition: .3s;
-            border-radius: 50%;
+        .switch { position: relative; width: 44px; height: 26px; flex-shrink: 0; }
+        .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+        .switch span { position: absolute; inset: 0; border-radius: 13px; background: var(--muted-fill); transition: background 0.2s; pointer-events: none; }
+        .switch span::after {
+            content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%;
+            background: #ffffff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); transition: transform 0.2s;
         }
+        .switch input:checked + span { background: var(--accent); }
+        .switch input:checked + span::after { transform: translateX(18px); }
+        .switch input:focus-visible + span { outline: 2px solid var(--link); outline-offset: 2px; }
 
-        input:checked + .slider {
-            background: linear-gradient(135deg, var(--neon-blue), var(--accent-color));
-        }
+        .check { color: var(--link); flex-shrink: 0; visibility: hidden; }
+        .row[aria-checked="true"] .check { visibility: visible; }
 
-        input:checked + .slider:before {
-            transform: translateX(20px);
+        .icon-btn {
+            border: none; background: none; color: var(--hint); padding: 6px; margin: -6px -6px -6px 0;
+            cursor: pointer; flex-shrink: 0; display: flex;
         }
+        .icon-btn:active { color: var(--danger); }
 
-        /* 스크랩 보관함 전용 액션 버튼들 */
-        .bookmark-actions {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            flex-shrink: 0;
-        }
-
-        .action-btn {
-            background: none;
-            border: none;
-            padding: 8px 12px;
-            border-radius: 8px;
-            font-size: 12px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s ease;
-        }
-
-        .action-btn.view {
-            background-color: rgba(0, 240, 255, 0.1);
-            color: var(--neon-blue);
-            border: 1px solid rgba(0, 240, 255, 0.2);
-        }
-
-        .action-btn.view:active {
-            background-color: rgba(0, 240, 255, 0.2);
-        }
-
-        .action-btn.delete {
-            background-color: rgba(255, 45, 85, 0.1);
-            color: var(--neon-pink);
-            border: 1px solid rgba(255, 45, 85, 0.2);
-        }
-
-        .action-btn.delete:active {
-            background-color: rgba(255, 45, 85, 0.2);
-        }
-
-        /* 하단 저장 버튼 */
-        .footer-btn-container {
-            position: fixed;
-            bottom: 0;
-            left: 0;
-            right: 0;
-            padding: 20px;
-            background: linear-gradient(to top, var(--bg-color) 80%, transparent);
-            display: flex;
-            justify-content: center;
-            z-index: 10;
-        }
-
-        .save-btn {
-            width: 100%;
-            max-width: 440px;
-            padding: 16px;
-            border: none;
-            border-radius: 14px;
-            background: linear-gradient(135deg, var(--neon-blue), var(--accent-color));
-            color: white;
-            font-size: 16px;
-            font-weight: 700;
-            cursor: pointer;
-            box-shadow: 0px 8px 24px rgba(0, 240, 255, 0.2);
-            transition: all 0.3s ease;
-        }
-
-        .save-btn:active {
-            transform: scale(0.97);
-        }
-
-        /* 토스트 알림창 스타일 */
-        .toast {
-            position: fixed;
-            bottom: 90px;
-            left: 50%;
-            transform: translateX(-50%) translateY(20px);
-            background-color: rgba(30, 30, 36, 0.95);
-            border: 1px solid var(--neon-blue);
-            color: white;
-            padding: 12px 24px;
-            border-radius: 30px;
-            font-size: 14px;
-            font-weight: 600;
-            box-shadow: 0px 8px 24px rgba(0, 240, 255, 0.2);
-            opacity: 0;
-            transition: all 0.3s ease;
-            z-index: 100;
-            pointer-events: none;
-            white-space: nowrap;
-        }
-
-        .toast.show {
-            transform: translateX(-50%) translateY(0);
-            opacity: 1;
-        }
-
-        .empty-text {
-            text-align: center;
-            color: var(--text-secondary);
-            padding: 40px 0;
-            font-size: 14px;
-        }
+        .empty { padding: 28px 16px; text-align: center; color: var(--hint); font-size: 14px; }
+        [hidden] { display: none !important; }
     </style>
 </head>
 <body>
-
-    <!-- 상단 탭 메뉴 바 -->
-    <div class="tab-container" id="tabs">
-        <button class="tab-btn active" data-tab="setting-tab">🔔 알림 설정</button>
-        <button class="tab-btn" data-tab="bookmark-tab">📌 스크랩 보관함</button>
+<main>
+    <div class="seg" role="tablist">
+        <button role="tab" aria-selected="true" data-tab="settings">알림 설정</button>
+        <button role="tab" aria-selected="false" data-tab="bookmarks">스크랩</button>
     </div>
 
-    <!-- 탭 1: 알림 설정 화면 -->
-    <div id="setting-tab" class="tab-content active">
-        <div class="header">
-            <h1>알림 구독 설정</h1>
-            <p>받아보고 싶은 공지사항을 선택하세요.</p>
+    <section id="settings">
+        <h2 class="label">받을 게시판</h2>
+        <div class="group" id="category-list"><div class="empty">불러오는 중</div></div>
+
+        <h2 class="label">알림 방식</h2>
+        <div class="group" role="radiogroup" id="mode-list">
+            <button class="row" role="radio" data-mode="instant" aria-checked="true">
+                <span class="row-text">즉시 알림<span class="sub" style="display:block">새 공지가 올라오면 바로</span></span>
+                <svg class="check" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
+            </button>
+            <button class="row" role="radio" data-mode="daily" aria-checked="false">
+                <span class="row-text">하루 한 번<span class="sub" style="display:block">평일 18:00에 모아서</span></span>
+                <svg class="check" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
+            </button>
         </div>
-        <div id="category-list" style="display: flex; flex-direction: column; gap: 12px; width: 100%;">
-            <div class="empty-text">불러오는 중...</div>
-        </div>
-    </div>
+    </section>
 
-    <!-- 탭 2: 스크랩 보관함 화면 -->
-    <div id="bookmark-tab" class="tab-content">
-        <div class="header">
-            <h1>스크랩 보관함</h1>
-            <p>내가 중요하다고 체크해 둔 공지 모음집입니다.</p>
-        </div>
-        <div id="bookmark-list" style="display: flex; flex-direction: column; gap: 12px; width: 100%;"></div>
-    </div>
+    <section id="bookmarks" hidden>
+        <h2 class="label" id="bookmark-count">스크랩</h2>
+        <div class="group" id="bookmark-list"></div>
+        <p class="note" id="bookmark-note" hidden>제목을 누르면 공지가 열립니다</p>
+    </section>
+</main>
 
-    <!-- 하단 고정 저장 버튼 (알림 설정 탭에서만 활성화) -->
-    <div class="footer-btn-container" id="footer-container">
-        <button class="save-btn" id="save-btn">설정 저장하기</button>
-    </div>
+<script>
+    const tg = window.Telegram.WebApp;
 
-    <div id="toast" class="toast"></div>
+    // Short names for the settings list; unknown boards fall back to the server's name.
+    const TITLES = {
+        general: "영대소식(학교 공지)",
+        computer_dept: "컴퓨터학부",
+        computer_major: "컴퓨터공학전공",
+        sw_edu: "SW중심대학사업단",
+        electronics: "전자공학과",
+        mechanical: "기계공학과",
+        economics: "경제금융학과",
+    };
+    const TRASH_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
 
-    <script>
-        const tg = window.Telegram.WebApp;
+    let currentMode = "instant";
 
-        // 카드 설명 문구 (없는 카테고리는 이름만 표시)
-        const DESCRIPTIONS = {
-            general: ["일반 공지", "영남대 영대소식(학교공지)"],
-            computer_dept: ["컴퓨터학부", "컴퓨터학부 전체 공지"],
-            computer_major: ["컴퓨터공학전공", "컴퓨터공학전공 맞춤 공지"],
-            sw_edu: ["SW중심대학", "SW중심대학 사업단 공지"],
-            electronics: ["전자공학과", "전자공학과 최신 공지"],
-            mechanical: ["기계공학과", "기계공학과 최신 공지"],
-            economics: ["경제금융학과", "경제금융학과 최신 공지"],
-        };
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    }
 
-        function el(tag, className, text) {
-            const node = document.createElement(tag);
-            if (className) node.className = className;
-            if (text !== undefined) node.textContent = text;
-            return node;
+    // Every API request carries Telegram's signed initData; the server verifies it.
+    async function api(path, options = {}) {
+        const headers = { "X-Telegram-Init-Data": tg.initData, ...(options.headers || {}) };
+        const resp = await fetch(path, { ...options, headers });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        return resp.status === 204 ? null : resp.json();
+    }
+
+    function confirmDialog(message) {
+        return new Promise(resolve => {
+            if (typeof tg.showConfirm === "function") tg.showConfirm(message, resolve);
+            else resolve(window.confirm(message));
+        });
+    }
+
+    function switchTab(tab) {
+        document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+        document.getElementById("settings").hidden = tab !== "settings";
+        document.getElementById("bookmarks").hidden = tab !== "bookmarks";
+        if (tab === "settings") tg.MainButton.show(); else tg.MainButton.hide();
+        if (tab === "bookmarks") loadBookmarks();
+    }
+
+    function setMode(mode) {
+        currentMode = mode;
+        document.querySelectorAll("#mode-list .row").forEach(r => r.setAttribute("aria-checked", String(r.dataset.mode === mode)));
+    }
+
+    async function loadSettings() {
+        const list = document.getElementById("category-list");
+        try {
+            const [categories, mine] = await Promise.all([api("/api/categories"), api("/api/subscriptions")]);
+            list.replaceChildren();
+            categories.forEach(cat => {
+                const row = el("label", "row");
+                const sw = el("span", "switch");
+                const input = el("input");
+                input.type = "checkbox";
+                input.dataset.key = cat.key;
+                input.checked = mine.subscriptions.includes(cat.key);
+                sw.append(input, el("span"));
+                row.append(el("span", "row-text", TITLES[cat.key] || cat.name), sw);
+                list.append(row);
+            });
+            setMode(mine.mode || "instant");
+        } catch (err) {
+            list.replaceChildren(el("div", "empty", "설정을 불러오지 못했습니다. 앱을 다시 열어 주세요."));
         }
+    }
 
-        function showToast(message) {
-            const toast = document.getElementById("toast");
-            toast.textContent = message;
-            toast.classList.add("show");
-            setTimeout(() => toast.classList.remove("show"), 2500);
+    async function saveSettings() {
+        const selected = [...document.querySelectorAll("#category-list input:checked")].map(i => i.dataset.key);
+        tg.MainButton.showProgress();
+        try {
+            await api("/api/subscriptions", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ subscriptions: selected, mode: currentMode }),
+            });
+            tg.close();
+        } catch (err) {
+            tg.MainButton.hideProgress();
+            tg.showAlert("저장하지 못했습니다. 다시 시도해 주세요.");
         }
+    }
 
-        // 모든 API 요청에 텔레그램 서명 데이터를 붙임 (서버가 검증)
-        async function api(path, options = {}) {
-            const headers = { "X-Telegram-Init-Data": tg.initData, ...(options.headers || {}) };
-            const resp = await fetch(path, { ...options, headers });
-            if (!resp.ok) throw new Error("HTTP " + resp.status);
-            return resp.status === 204 ? null : resp.json();
-        }
+    function formatSaved(iso) {
+        const d = new Date(iso);
+        return isNaN(d) ? "" : `${d.getMonth() + 1}월 ${d.getDate()}일 저장`;
+    }
 
-        function switchTab(tabId) {
-            document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
-            document.querySelectorAll(".tab-content").forEach(c => c.classList.toggle("active", c.id === tabId));
-            document.getElementById("footer-container").style.display = tabId === "setting-tab" ? "flex" : "none";
-            if (tabId === "bookmark-tab") loadBookmarks();
-        }
-
-        async function loadSettings() {
-            const list = document.getElementById("category-list");
-            try {
-                const [categories, mine] = await Promise.all([api("/api/categories"), api("/api/subscriptions")]);
-                list.replaceChildren();
-                categories.forEach(cat => {
-                    const [title, desc] = DESCRIPTIONS[cat.key] || [cat.name, cat.name];
-                    const card = el("div", "card");
-                    const info = el("div", "card-info");
-                    info.append(el("h3", null, title), el("p", null, desc));
-                    const label = el("label", "switch");
-                    const input = el("input");
-                    input.type = "checkbox";
-                    input.dataset.key = cat.key;
-                    input.checked = mine.subscriptions.includes(cat.key);
-                    label.append(input, el("span", "slider"));
-                    card.append(info, label);
-                    list.append(card);
+    async function loadBookmarks() {
+        const list = document.getElementById("bookmark-list");
+        const count = document.getElementById("bookmark-count");
+        const note = document.getElementById("bookmark-note");
+        list.replaceChildren(el("div", "empty", "불러오는 중"));
+        try {
+            const items = await api("/api/bookmarks");
+            count.textContent = items.length ? `스크랩 ${items.length}건` : "스크랩";
+            note.hidden = items.length === 0;
+            if (items.length === 0) {
+                list.replaceChildren(el("div", "empty", "스크랩한 공지가 없습니다. 알림의 \"이 공지 스크랩하기\" 버튼으로 저장할 수 있습니다."));
+                return;
+            }
+            list.replaceChildren();
+            items.forEach(item => {
+                const row = el("div", "row");
+                const text = el("div", "row-text");
+                text.append(el("div", null, item.title), el("div", "sub", formatSaved(item.created_at)));
+                text.addEventListener("click", () => {
+                    if (/^https?:\/\//.test(item.link)) tg.openLink(item.link);
                 });
-            } catch (err) {
-                list.replaceChildren(el("div", "empty-text", "설정을 불러오지 못했습니다: " + err.message));
-            }
+                const del = el("button", "icon-btn");
+                del.innerHTML = TRASH_SVG;  // constant markup, no user data
+                del.setAttribute("aria-label", "삭제");
+                del.addEventListener("click", () => deleteBookmark(item.id));
+                row.append(text, del);
+                list.append(row);
+            });
+        } catch (err) {
+            list.replaceChildren(el("div", "empty", "스크랩을 불러오지 못했습니다. 앱을 다시 열어 주세요."));
         }
+    }
 
-        async function saveSettings() {
-            const selected = [...document.querySelectorAll("#category-list input:checked")].map(i => i.dataset.key);
-            try {
-                await api("/api/subscriptions", {
-                    method: "PUT",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ subscriptions: selected }),
-                });
-                tg.close();
-            } catch (err) {
-                tg.showAlert("설정 저장에 실패했습니다. 다시 시도해 주세요: " + err.message);
-            }
+    async function deleteBookmark(id) {
+        if (!(await confirmDialog("이 스크랩을 삭제할까요?"))) return;
+        try {
+            await api("/api/bookmarks/" + id, { method: "DELETE" });
+            loadBookmarks();
+        } catch (err) {
+            tg.showAlert("삭제하지 못했습니다. 다시 시도해 주세요.");
         }
+    }
 
-        async function loadBookmarks() {
-            const list = document.getElementById("bookmark-list");
-            list.replaceChildren(el("div", "empty-text", "스크랩 목록을 불러오는 중..."));
-            try {
-                const items = await api("/api/bookmarks");
-                if (items.length === 0) {
-                    list.replaceChildren(el("div", "empty-text", "보관된 중요 공지가 없습니다. 📌"));
-                    return;
-                }
-                list.replaceChildren();
-                items.forEach(item => {
-                    const card = el("div", "card");
-                    const info = el("div", "card-info");
-                    info.append(el("h3", null, item.title), el("p", null, "보관일: " + new Date(item.created_at).toLocaleDateString()));
-                    const actions = el("div", "bookmark-actions");
-                    const view = el("button", "action-btn view", "보기");
-                    view.addEventListener("click", () => {
-                        if (/^https?:\/\//.test(item.link)) tg.openLink(item.link);
-                    });
-                    const del = el("button", "action-btn delete", "삭제");
-                    del.addEventListener("click", () => deleteBookmark(item.id));
-                    actions.append(view, del);
-                    card.append(info, actions);
-                    list.append(card);
-                });
-            } catch (err) {
-                list.replaceChildren(el("div", "empty-text", "로드 오류: " + err.message));
-            }
-        }
-
-        async function deleteBookmark(id) {
-            try {
-                await api("/api/bookmarks/" + id, { method: "DELETE" });
-                showToast("스크랩이 삭제되었습니다. 🗑️");
-                loadBookmarks();
-            } catch (err) {
-                tg.showAlert("삭제 실패: " + err.message);
-            }
-        }
-
-        if (!tg.initData) {
-            // 텔레그램 밖에서 열면 사용자를 확인할 수 없으므로 아무 데이터도 보여주지 않음
-            document.body.replaceChildren(el("div", "empty-text", "텔레그램 앱에서 열어 주세요"));
-        } else {
-            tg.expand();
-            document.querySelectorAll(".tab-btn").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
-            document.getElementById("save-btn").addEventListener("click", saveSettings);
-            loadSettings();
-        }
-    </script>
+    if (!tg.initData) {
+        // Outside Telegram there is no signed user, so show nothing.
+        document.querySelector("main").replaceChildren(el("div", "empty", "텔레그램 앱에서 열어 주세요"));
+    } else {
+        tg.ready();
+        tg.expand();
+        try {
+            tg.setHeaderColor("secondary_bg_color");
+            tg.setBackgroundColor("secondary_bg_color");
+        } catch (err) { /* older Telegram clients lack these; the page still works */ }
+        document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+        document.querySelectorAll("#mode-list .row").forEach(r => r.addEventListener("click", () => setMode(r.dataset.mode)));
+        tg.MainButton.setText("저장");
+        tg.MainButton.onClick(saveSettings);
+        tg.MainButton.show();
+        loadSettings();
+    }
+</script>
 </body>
 </html>

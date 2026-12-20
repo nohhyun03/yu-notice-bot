@@ -23,3 +23,17 @@ def next_run_time(now: datetime) -> datetime:
             candidate = candidate.replace(hour=FIRST_HOUR, minute=0)
         else:
             candidate = (candidate + timedelta(days=1)).replace(hour=FIRST_HOUR, minute=0)
+
+
+DIGEST_HOUR = 18
+
+
+def next_digest_time(now: datetime) -> datetime:
+    """Return the first weekday 18:00 KST strictly after `now`."""
+    now = now.astimezone(KST)
+    candidate = now.replace(hour=DIGEST_HOUR, minute=0, second=0, microsecond=0)
+    if candidate <= now:
+        candidate += timedelta(days=1)
+    while candidate.weekday() >= 5:
+        candidate += timedelta(days=1)
+    return candidate
