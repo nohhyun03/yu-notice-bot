@@ -15,10 +15,14 @@ from aiohttp import web
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 
+import alerts
 import api
 import db
-from bot_schedule import KST, next_run_time
-from messages import ADMIN_HELP_TEXT, HELP_TEXT, UNKNOWN_REPLY, format_notice_message, format_status
+from bot_schedule import KST, next_digest_time, next_run_time
+from messages import (
+    ADMIN_HELP_TEXT, HELP_TEXT, MODE_KEYBOARD, MODE_NAMES, NOT_SUBSCRIBED_REPLY, START_TEXT, UNKNOWN_REPLY,
+    format_digest, format_mode, format_notice_message, format_status,
+)
 
 # ==========================================
 # 0. 로깅 시스템 구축
@@ -56,8 +60,6 @@ LAST_NOTICES_FILE = "last_notices.json"
 # 관리자 Chat ID
 ADMIN_CHAT_ID = os.getenv("ADMIN_CHAT_ID")
 
-# 미니 앱 URL
-WEBAPP_URL = os.getenv("WEBAPP_URL", "https://bot.nohhyun.me/")
 
 # 구독/스크랩 데이터 SQLite 파일
 DB_PATH = os.getenv("DB_PATH", "data.db")
@@ -114,11 +116,8 @@ CATEGORIES = {
 # 2. 데이터 입출력 함수
 # ==========================================
 def load_subscribers_from_db():
-    try:
-        return db.list_subscribers()
-    except Exception as e:
-        logger.error(f"⚠️ 구독자 데이터 로드 실패: {e}")
-        return []
+    # Let DB errors propagate: returning [] here once hid a full disk as "no subscribers" for weeks.
+    return db.list_subscribers()
 
 def load_last_notices():
     if not os.path.exists(LAST_NOTICES_FILE):
@@ -140,30 +139,6 @@ def save_last_notices(data):
 # ==========================================
 # 3. 텔레그램 WebApp 버튼 발송
 # ==========================================
-def send_menu(token, chat_id):
-    url = f"https://api.telegram.org/bot{token}/sendMessage"
-    
-    keyboard = {
-        "inline_keyboard": [
-            [{"text": "⚙️ 알림 설정 및 보관함 열기", "web_app": {"url": WEBAPP_URL}}]
-        ]
-    }
-    
-    payload = {
-        "chat_id": chat_id,
-        "text": (
-            "<b>🔔 [알림 설정 및 스크랩 보관함 메뉴]</b>\n\n"
-            "아래 버튼을 터치하시면 **구독 설정 및 스크랩 보관함** 창이 열립니다.\n"
-            "이전 구독 내역 복원은 물론, 보관해 둔 중요 공지목록을 모아보실 수 있습니다."
-        ),
-        "parse_mode": "HTML",
-        "reply_markup": json.dumps(keyboard)
-    }
-    try:
-        requests.post(url, json=payload, timeout=10)
-    except Exception as e:
-        logger.error(f"⚠️ 메뉴 발송 오류 (Chat ID: {chat_id}): {e}")
-
 # ==========================================
 # 4. 실시간 대화식 명령어 처리
 # ==========================================
@@ -183,9 +158,46 @@ def handle_bookmark_callback(token, callback_query):
         logger.error(f"⚠️ 스크랩 응답 오류 (Chat ID: {chat_id}): {e}")
 
 
+def handle_mode_callback(token, callback_query):
+    # The user id comes from Telegram's update, so only the person who tapped can change their own mode.
+    chat_id = str(callback_query["from"]["id"])
+    mode = (callback_query.get("data") or "").partition(":")[2]
+    if mode not in MODE_NAMES:
+        answer = "지원하지 않는 알림 방식입니다"
+    elif db.set_mode(chat_id, mode):
+        answer = "알림 방식을 변경했습니다"
+        message = callback_query.get("message")
+        if message:
+            try:
+                requests.post(
+                    f"https://api.telegram.org/bot{token}/editMessageText",
+                    json={
+                        "chat_id": message["chat"]["id"], "message_id": message["message_id"],
+                        "text": format_mode(mode), "parse_mode": "HTML", "reply_markup": MODE_KEYBOARD,
+                    },
+                    timeout=10,
+                )
+            except Exception as e:
+                logger.error(f"알림 방식 메시지 수정 오류 (Chat ID: {chat_id}): {e}")
+    else:
+        answer = "먼저 게시판을 골라 주세요"
+    logger.info(f"   ㄴ 알림 방식 버튼 (Chat ID: {chat_id}, mode: {mode}): {answer}")
+    try:
+        requests.post(
+            f"https://api.telegram.org/bot{token}/answerCallbackQuery",
+            json={"callback_query_id": callback_query["id"], "text": answer},
+            timeout=10,
+        )
+    except Exception as e:
+        logger.error(f"알림 방식 응답 오류 (Chat ID: {chat_id}): {e}")
+
+
 def handle_update(token, update):
     if "callback_query" in update:
-        handle_bookmark_callback(token, update["callback_query"])
+        if (update["callback_query"].get("data") or "").startswith("mode:"):
+            handle_mode_callback(token, update["callback_query"])
+        else:
+            handle_bookmark_callback(token, update["callback_query"])
         return
     if "message" not in update:
         return
@@ -196,12 +208,18 @@ def handle_update(token, update):
 
     # Every message gets an answer, so silence from the bot always means something is wrong.
     if text == "/start":
-        logger.info(f"      👉 '{text}' 명령어 매칭 성공! 메뉴 버튼 카드 발송 요청")
-        send_menu(token, chat_id)
+        logger.info(f"      👉 '{text}' 명령어 매칭 성공! 사용법 발송 요청")
+        send_telegram_message(token, chat_id, START_TEXT)
     elif text == "/help":
         logger.info(f"      👉 '{text}' 명령어 매칭 성공! 도움말 발송 요청")
         is_admin = str(chat_id) == str(ADMIN_CHAT_ID)
         send_telegram_message(token, chat_id, HELP_TEXT + (ADMIN_HELP_TEXT if is_admin else ""))
+    elif text == "/mode":
+        mode = db.get_mode(str(chat_id))
+        if mode is None:
+            send_telegram_message(token, chat_id, NOT_SUBSCRIBED_REPLY)
+        else:
+            send_telegram_message(token, chat_id, format_mode(mode), MODE_KEYBOARD)
     elif text == "/status" and str(chat_id) == str(ADMIN_CHAT_ID):
         logger.info("      👉 관리자 상태 확인 요청")
         send_telegram_message(token, chat_id, build_status())
@@ -283,7 +301,7 @@ def fetch_notices(category_key):
             failing_categories.discard(category_key)
             send_telegram_message(
                 TELEGRAM_TOKEN, ADMIN_CHAT_ID,
-                f"<b>✅ [영남대 공지봇 복구]</b>\n\n📌 <b>복구 대상:</b> {info['name']}"
+                f"<b>[영남대 공지봇] 복구</b>\n게시판 크롤링 복구: {html.escape(info['name'])}"
             )
         return notices
     except Exception as e:
@@ -294,10 +312,9 @@ def fetch_notices(category_key):
         if category_key not in failing_categories:
             failing_categories.add(category_key)
             telegram_alert = (
-                f"<b>🚨 [영남대 공지봇 장애 경보]</b>\n\n"
-                f"공지사항을 긁어오는 중 에러가 발생했습니다.\n\n"
-                f"📌 <b>장애 대상:</b> {info['name']}\n"
-                f"❌ <b>에러 로그:</b> {html.escape(str(e))}"
+                f"<b>[영남대 공지봇] 장애</b>\n"
+                f"게시판 크롤링 실패: {html.escape(info['name'])}\n"
+                f"에러: {html.escape(str(e))}"
             )
             send_telegram_message(TELEGRAM_TOKEN, ADMIN_CHAT_ID, telegram_alert)
         return []
@@ -324,6 +341,55 @@ def send_telegram_message(token, chat_id, text, reply_markup=None):
         if attempt < max_retries:
             time.sleep(2)
     return False
+
+# 경보 키("crawl", "disk") 중 현재 장애 상태인 것
+active_alerts = set()
+
+
+def alert(key, failing, detail):
+    change = alerts.transition(active_alerts, key, failing)
+    if change == "down":
+        sent = send_telegram_message(TELEGRAM_TOKEN, ADMIN_CHAT_ID, f"<b>[영남대 공지봇] 장애</b>\n{detail}")
+        if not sent:
+            active_alerts.discard(key)  # retry on the next run instead of staying silent
+    elif change == "up":
+        send_telegram_message(TELEGRAM_TOKEN, ADMIN_CHAT_ID, f"<b>[영남대 공지봇] 복구</b>\n{detail}")
+
+
+def run_crawl():
+    usage = shutil.disk_usage("/")
+    low = alerts.disk_low(usage)
+    state = "디스크 여유 공간 10% 미만" if low else "디스크 여유 공간 회복"
+    alert("disk", low, f"{state}\n남은 용량: {_size(usage.free)} / {_size(usage.total)}")
+    try:
+        new_count = crawl_and_send()
+    except Exception as e:
+        alert("crawl", True, f"공지 수집 실패\n에러: {html.escape(str(e))}")
+        raise
+    alert("crawl", False, "공지 수집 정상화")
+    return new_count
+
+
+def send_digests():
+    category_names = {key: info["name"] for key, info in CATEGORIES.items()}
+    for chat_id, items in db.list_digests().items():
+        messages = format_digest(items, category_names)
+        if all(send_telegram_message(TELEGRAM_TOKEN, chat_id, text, keyboard) for text, keyboard in messages):
+            db.clear_digest(chat_id, [i["notice_id"] for i in items])
+            logger.info(f"묶음 알림 발송 성공 -> {chat_id}: {len(items)}건")
+        else:
+            logger.info(f"묶음 알림 발송 실패 -> {chat_id}: 다음 발송 때 다시 보냅니다")
+        time.sleep(0.5)
+
+
+def run_digest():
+    try:
+        send_digests()
+    except Exception as e:
+        alert("digest", True, f"묶음 알림 실패\n에러: {html.escape(str(e))}")
+        raise
+    alert("digest", False, "묶음 알림 정상화")
+
 
 # ==========================================
 # 6. 메인 통합 실행
@@ -398,6 +464,10 @@ def crawl_and_send():
             for category in user_subs:
                 if category in new_notices_by_category:
                     for post in new_notices_by_category[category]:
+                        if sub.get("mode") == "daily":
+                            db.queue_digest(chat_id, post["notice_id"])
+                            logger.info(f"   ㄴ 묶음 대기 -> {name}({chat_id}): {post['title']}")
+                            continue
                         category_name = CATEGORIES[category]["name"]
                         msg_text = format_notice_message(category_name, post)
                         
@@ -434,12 +504,23 @@ async def schedule_loop():
         logger.info(f"⏰ 다음 수집 예정: {target:%Y-%m-%d %H:%M}")
         await asyncio.sleep((target - now).total_seconds())
         try:
-            new_count = await asyncio.to_thread(crawl_and_send)
+            new_count = await asyncio.to_thread(run_crawl)
             bot_state["last_crawl"] = {"time": datetime.now(KST), "ok": True, "new": new_count, "error": None}
         except Exception as e:
             # One failed run must not stop future runs.
             logger.error(f"🚨 수집 실행 중 예외: {e}")
             bot_state["last_crawl"] = {"time": datetime.now(KST), "ok": False, "new": 0, "error": str(e)}
+
+
+async def digest_loop():
+    while True:
+        now = datetime.now(KST)
+        target = next_digest_time(now)
+        await asyncio.sleep((target - now).total_seconds())
+        try:
+            await asyncio.to_thread(run_digest)
+        except Exception as e:
+            logger.error(f"묶음 알림 실행 중 예외: {e}")
 
 
 def _size(num_bytes):
@@ -481,7 +562,7 @@ async def run():
     await web.TCPSite(runner, API_HOST, API_PORT).start()
     logger.info(f"🌐 미니 앱 API 대기 중: http://{API_HOST}:{API_PORT}/api/")
     try:
-        await asyncio.gather(poll_loop(TELEGRAM_TOKEN), schedule_loop())
+        await asyncio.gather(poll_loop(TELEGRAM_TOKEN), schedule_loop(), digest_loop())
     except asyncio.CancelledError:
         logger.info("🛑 종료 신호 수신. 진행 중인 작업을 마치고 종료합니다.")
     finally:

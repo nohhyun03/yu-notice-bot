@@ -20,7 +20,9 @@ def make_app(bot_token, categories):
 
     async def get_subscriptions(request):
         chat_id, _ = await current_user(request)
-        return web.json_response({"subscriptions": await asyncio.to_thread(db.get_subscriptions, chat_id)})
+        subscriptions = await asyncio.to_thread(db.get_subscriptions, chat_id)
+        mode = await asyncio.to_thread(db.get_mode, chat_id)
+        return web.json_response({"subscriptions": subscriptions, "mode": mode or "instant"})
 
     async def put_subscriptions(request):
         chat_id, name = await current_user(request)
@@ -31,8 +33,13 @@ def make_app(bot_token, categories):
         selected = body.get("subscriptions") if isinstance(body, dict) else None
         if not isinstance(selected, list) or not all(isinstance(c, str) and c in categories for c in selected):
             raise web.HTTPBadRequest(text="subscriptions must be a list of known category keys")
+        mode = body.get("mode")  # optional, so older clients that send only subscriptions keep working
+        if mode is not None and mode not in db.MODES:
+            raise web.HTTPBadRequest(text="mode must be one of " + ", ".join(db.MODES))
         await asyncio.to_thread(db.set_subscriptions, chat_id, name, list(dict.fromkeys(selected)))
-        return web.json_response({"subscriptions": selected})
+        if mode is not None:
+            await asyncio.to_thread(db.set_mode, chat_id, mode)
+        return web.json_response({"subscriptions": selected, "mode": mode or await asyncio.to_thread(db.get_mode, chat_id)})
 
     async def get_bookmarks(request):
         chat_id, _ = await current_user(request)
