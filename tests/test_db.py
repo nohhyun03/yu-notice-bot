@@ -75,6 +75,20 @@ class DbTest(unittest.TestCase):
         db.init_db(path)
         self.assertEqual(db.get_mode("9"), "instant")
 
+    def test_delete_user_removes_only_their_data(self):
+        db.set_subscriptions("1", "A", ["general"])
+        db.set_subscriptions("2", "B", ["general"])
+        db.add_bookmark("1", "T", "https://x/1")
+        db.add_bookmark("2", "T", "https://x/1")
+        db.queue_digest("1", db.remember_notice("general", "1", "T", "https://x/1"))
+        self.assertTrue(db.delete_user("1"))
+        self.assertIsNone(db.get_mode("1"))
+        self.assertEqual(db.list_bookmarks("1"), [])
+        self.assertEqual(db.list_digests(), {})
+        self.assertEqual([s["chat_id"] for s in db.list_subscribers()], ["2"])
+        self.assertEqual(len(db.list_bookmarks("2")), 1)
+        self.assertFalse(db.delete_user("1"))
+
     def test_remember_notice_is_idempotent(self):
         first = db.remember_notice("general", "100", "T", "https://x/100")
         second = db.remember_notice("general", "100", "T", "https://x/100")

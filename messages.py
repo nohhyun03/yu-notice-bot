@@ -14,7 +14,8 @@ HELP_TEXT = (
     "<b>[영남대 공지봇] 도움말</b>\n"
     "/start - 사용법 보기\n"
     "/help - 명령어 보기\n"
-    "/mode - 알림 방식 변경\n\n"
+    "/mode - 알림 방식 변경\n"
+    "/leave - 탈퇴(내 정보 삭제)\n\n"
     "알림 설정과 스크랩 보관함은 채팅창 왼쪽 아래 \"설정\" 버튼으로 엽니다."
 )
 
@@ -26,6 +27,26 @@ NOT_SUBSCRIBED_REPLY = "먼저 채팅창 왼쪽 아래 \"설정\" 버튼에서 �
 
 MODE_NAMES = {"instant": "즉시 알림", "daily": "하루 한 번"}
 MODE_KEYBOARD = {"inline_keyboard": [[{"text": name, "callback_data": f"mode:{key}"} for key, name in MODE_NAMES.items()]]}
+
+LEAVE_KEYBOARD = {"inline_keyboard": [[
+    {"text": "탈퇴하기", "callback_data": "leave:yes"},
+    {"text": "취소", "callback_data": "leave:no"},
+]]}
+LEAVE_NOTHING_REPLY = "저장된 정보가 없습니다."
+LEAVE_DONE_TEXT = (
+    "<b>[영남대 공지봇] 탈퇴 완료</b>\n"
+    "구독 설정과 스크랩을 삭제했습니다. 다시 이용하려면 채팅창 왼쪽 아래 \"설정\" 버튼에서 게시판을 고르세요."
+)
+LEAVE_CANCELED_TEXT = "<b>[영남대 공지봇] 탈퇴</b>\n탈퇴를 취소했습니다."
+
+
+def format_leave_confirm(bookmark_count):
+    return (
+        "<b>[영남대 공지봇] 탈퇴</b>\n"
+        f"구독 설정과 스크랩 {bookmark_count}건이 모두 삭제되고, 더 이상 알림이 가지 않습니다.\n"
+        "삭제한 정보는 되돌릴 수 없습니다."
+    )
+
 
 DIGEST_CHUNK = 10  # notices per digest message; keeps each well under Telegram's 4096-character limit
 
