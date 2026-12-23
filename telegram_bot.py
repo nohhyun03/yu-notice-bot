@@ -20,8 +20,9 @@ import api
 import db
 from bot_schedule import KST, next_digest_time, next_run_time
 from messages import (
-    ADMIN_HELP_TEXT, HELP_TEXT, MODE_KEYBOARD, MODE_NAMES, NOT_SUBSCRIBED_REPLY, START_TEXT, UNKNOWN_REPLY,
-    format_digest, format_mode, format_notice_message, format_status,
+    ADMIN_HELP_TEXT, HELP_TEXT, LEAVE_CANCELED_TEXT, LEAVE_DONE_TEXT, LEAVE_KEYBOARD, LEAVE_NOTHING_REPLY,
+    MODE_KEYBOARD, MODE_NAMES, NOT_SUBSCRIBED_REPLY, START_TEXT, UNKNOWN_REPLY,
+    format_digest, format_leave_confirm, format_mode, format_notice_message, format_status,
 )
 
 # ==========================================
@@ -168,6 +169,30 @@ def handle_bookmark_callback(token, callback_query):
         logger.error(f"⚠️ 스크랩 응답 오류 (Chat ID: {chat_id}): {e}")
 
 
+def edit_message(token, message, text, reply_markup=None):
+    # Without reply_markup Telegram drops the message's buttons, which is what a finished prompt wants.
+    if not message:
+        return
+    payload = {"chat_id": message["chat"]["id"], "message_id": message["message_id"], "text": text, "parse_mode": "HTML"}
+    if reply_markup:
+        payload["reply_markup"] = reply_markup
+    try:
+        requests.post(f"https://api.telegram.org/bot{token}/editMessageText", json=payload, timeout=10)
+    except Exception as e:
+        logger.error(f"메시지 수정 오류 (Chat ID: {message['chat']['id']}): {e}")
+
+
+def answer_callback(token, callback_query, text):
+    try:
+        requests.post(
+            f"https://api.telegram.org/bot{token}/answerCallbackQuery",
+            json={"callback_query_id": callback_query["id"], "text": text},
+            timeout=10,
+        )
+    except Exception as e:
+        logger.error(f"버튼 응답 오류: {e}")
+
+
 def handle_mode_callback(token, callback_query):
     # The user id comes from Telegram's update, so only the person who tapped can change their own mode.
     chat_id = str(callback_query["from"]["id"])
@@ -176,36 +201,35 @@ def handle_mode_callback(token, callback_query):
         answer = "지원하지 않는 알림 방식입니다"
     elif db.set_mode(chat_id, mode):
         answer = "알림 방식을 변경했습니다"
-        message = callback_query.get("message")
-        if message:
-            try:
-                requests.post(
-                    f"https://api.telegram.org/bot{token}/editMessageText",
-                    json={
-                        "chat_id": message["chat"]["id"], "message_id": message["message_id"],
-                        "text": format_mode(mode), "parse_mode": "HTML", "reply_markup": MODE_KEYBOARD,
-                    },
-                    timeout=10,
-                )
-            except Exception as e:
-                logger.error(f"알림 방식 메시지 수정 오류 (Chat ID: {chat_id}): {e}")
+        edit_message(token, callback_query.get("message"), format_mode(mode), MODE_KEYBOARD)
     else:
         answer = "먼저 게시판을 골라 주세요"
     logger.info(f"   ㄴ 알림 방식 버튼 (Chat ID: {chat_id}, mode: {mode}): {answer}")
-    try:
-        requests.post(
-            f"https://api.telegram.org/bot{token}/answerCallbackQuery",
-            json={"callback_query_id": callback_query["id"], "text": answer},
-            timeout=10,
-        )
-    except Exception as e:
-        logger.error(f"알림 방식 응답 오류 (Chat ID: {chat_id}): {e}")
+    answer_callback(token, callback_query, answer)
+
+
+def handle_leave_callback(token, callback_query):
+    # Same rule as above: only the person who tapped can delete their own data.
+    chat_id = str(callback_query["from"]["id"])
+    choice = (callback_query.get("data") or "").partition(":")[2]
+    if choice == "yes":
+        db.delete_user(chat_id)
+        edit_message(token, callback_query.get("message"), LEAVE_DONE_TEXT)
+        answer = "탈퇴했습니다"
+    else:
+        edit_message(token, callback_query.get("message"), LEAVE_CANCELED_TEXT)
+        answer = "취소했습니다"
+    logger.info(f"   ㄴ 탈퇴 버튼 (Chat ID: {chat_id}): {answer}")
+    answer_callback(token, callback_query, answer)
 
 
 def handle_update(token, update):
     if "callback_query" in update:
-        if (update["callback_query"].get("data") or "").startswith("mode:"):
+        data = update["callback_query"].get("data") or ""
+        if data.startswith("mode:"):
             handle_mode_callback(token, update["callback_query"])
+        elif data.startswith("leave:"):
+            handle_leave_callback(token, update["callback_query"])
         else:
             handle_bookmark_callback(token, update["callback_query"])
         return
@@ -230,6 +254,12 @@ def handle_update(token, update):
             send_telegram_message(token, chat_id, NOT_SUBSCRIBED_REPLY)
         else:
             send_telegram_message(token, chat_id, format_mode(mode), MODE_KEYBOARD)
+    elif text == "/leave":
+        has_data = db.get_mode(str(chat_id)) is not None or db.list_bookmarks(str(chat_id))
+        if not has_data:
+            send_telegram_message(token, chat_id, LEAVE_NOTHING_REPLY)
+        else:
+            send_telegram_message(token, chat_id, format_leave_confirm(len(db.list_bookmarks(str(chat_id)))), LEAVE_KEYBOARD)
     elif text == "/status" and str(chat_id) == str(ADMIN_CHAT_ID):
         logger.info("      👉 관리자 상태 확인 요청")
         send_telegram_message(token, chat_id, build_status())

@@ -2,7 +2,10 @@ import unittest
 from datetime import datetime
 
 from bot_schedule import KST
-from messages import ADMIN_HELP_TEXT, HELP_TEXT, START_TEXT, format_digest, format_mode, format_notice_message, format_status
+from messages import (
+    ADMIN_HELP_TEXT, HELP_TEXT, LEAVE_KEYBOARD, START_TEXT,
+    format_digest, format_leave_confirm, format_mode, format_notice_message, format_status,
+)
 
 COUNTS = {"subscribers": 3, "bookmarks": 3}
 
@@ -55,6 +58,7 @@ class HelpTextTest(unittest.TestCase):
         self.assertIn("/start", HELP_TEXT)
         self.assertIn("/help", HELP_TEXT)
         self.assertIn("/mode", HELP_TEXT)
+        self.assertIn("/leave", HELP_TEXT)
         self.assertNotIn("/menu", HELP_TEXT)
 
     def test_status_only_in_admin_section(self):
@@ -96,6 +100,11 @@ class DigestTest(unittest.TestCase):
         [(text, _)] = format_digest([item], self.NAMES)
         self.assertIn("&lt;b&gt;&amp;", text)
         self.assertNotIn("'><b>", text)
+
+    def test_leave_confirm_names_scrap_count_and_has_cancel(self):
+        self.assertIn("스크랩 5건", format_leave_confirm(5))
+        self.assertIn("되돌릴 수 없습니다", format_leave_confirm(0))
+        self.assertEqual([b["callback_data"] for b in LEAVE_KEYBOARD["inline_keyboard"][0]], ["leave:yes", "leave:no"])
 
     def test_mode_text_shows_current(self):
         self.assertIn("현재: 하루 한 번", format_mode("daily"))

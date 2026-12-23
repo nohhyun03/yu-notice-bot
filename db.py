@@ -194,3 +194,13 @@ def count_rows():
     with _connect() as conn:
         counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("subscribers", "bookmarks")}
     return counts
+
+
+def delete_user(chat_id):
+    """Remove everything stored for a chat (subscription, scraps, queued digest). Return True if anything existed."""
+    with _connect() as conn:
+        removed = sum(
+            conn.execute(f"DELETE FROM {table} WHERE chat_id = ?", (chat_id,)).rowcount
+            for table in ("subscribers", "bookmarks", "digest_queue")
+        )
+    return removed > 0
